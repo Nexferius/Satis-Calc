@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Factory Production Planner</title>
+    <style>
+        :root {
+            --primary: #e67e22; /* Factory Orange */
+            --bg-main: #1a1a1a;
+            --bg-card: #2c2c2c;
+            --text-main: #f0f0f0;
+            --text-muted: #a0a0a0;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+            margin: 0;
+        }
+
+        .calculator-container {
+            background-color: var(--bg-card);
+            border-top: 5px solid var(--primary);
+            padding: 30px;
+            border-radius: 8px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        h2 {
+            margin-top: 0;
+            color: var(--primary);
+            text-align: center;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 0.9em;
+            color: var(--text-muted);
+        }
+
+        input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            background-color: #1e1e1e;
+            border: 1px solid #444;
+            color: white;
+            border-radius: 4px;
+            font-size: 16px;
+            box-sizing: border-box;
+            transition: border-color 0.2s;
+        }
+
+        input[type="number"]:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .results-box {
+            background-color: #222;
+            padding: 20px;
+            border-radius: 6px;
+            margin-top: 25px;
+        }
+
+        .result-section {
+            margin-bottom: 20px;
+        }
+
+        .result-section:last-child {
+            margin-bottom: 0;
+        }
+
+        .result-title {
+            font-size: 1.1em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: var(--primary);
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+
+        .result-text {
+            line-height: 1.6;
+            font-size: 0.95em;
+        }
+
+        .highlight {
+            color: white;
+            font-weight: bold;
+            background: #333;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="calculator-container">
+    <h2>Production Planner</h2>
+    
+    <div class="input-group">
+        <label for="totalInput">Total Input Items Per Minute</label>
+        <input type="number" id="totalInput" value="120" min="0" step="any">
+    </div>
+
+    <div class="input-group">
+        <label for="defaultRate">Default Machine Rate (at 100%)</label>
+        <input type="number" id="defaultRate" value="45" min="0.1" step="any">
+    </div>
+
+    <div class="results-box">
+        <div class="result-section">
+            <div class="result-title">Setup 1: Even Split (Load Balanced)</div>
+            <div class="result-text" id="evenSplitResult">Enter values to calculate.</div>
+        </div>
+        
+        <div class="result-section">
+            <div class="result-title">Setup 2: Manifold (Overflow)</div>
+            <div class="result-text" id="manifoldResult">Enter values to calculate.</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Grab the elements from the HTML
+    const totalInputEl = document.getElementById('totalInput');
+    const defaultRateEl = document.getElementById('defaultRate');
+    const evenSplitResultEl = document.getElementById('evenSplitResult');
+    const manifoldResultEl = document.getElementById('manifoldResult');
+
+    // The core math logic
+    function calculate() {
+        const totalInput = parseFloat(totalInputEl.value);
+        const defaultRate = parseFloat(defaultRateEl.value);
+
+        // Validation to prevent errors if boxes are empty
+        if (isNaN(totalInput) || isNaN(defaultRate) || defaultRate <= 0) {
+            evenSplitResultEl.innerHTML = "Please enter valid numbers.";
+            manifoldResultEl.innerHTML = "Please enter valid numbers.";
+            return;
+        }
+
+        if (totalInput === 0) {
+            evenSplitResultEl.innerHTML = "No input to process.";
+            manifoldResultEl.innerHTML = "No input to process.";
+            return;
+        }
+
+        // --- Setup 1: Even Split Math ---
+        const machinesEven = Math.ceil(totalInput / defaultRate);
+        const targetRateEven = totalInput / machinesEven;
+        const clockSpeedEven = (targetRateEven / defaultRate) * 100;
+
+        evenSplitResultEl.innerHTML = `Build <span class="highlight">${machinesEven}</span> machines.<br>
+        Set all of their clock speeds to <span class="highlight">${clockSpeedEven.toFixed(4)}%</span>.<br>
+        <em>(Each machine will consume ${targetRateEven.toFixed(2)} / min)</em>`;
+
+        // --- Setup 2: Manifold Math ---
+        const machinesFull = Math.floor(totalInput / defaultRate);
+        // Using a tiny bit of rounding logic to handle floating point math quirks in JavaScript
+        const remainder = Math.round((totalInput % defaultRate) * 10000) / 10000; 
+        
+        let manifoldHtml = "";
+        
+        if (remainder === 0) {
+            manifoldHtml = `Build <span class="highlight">${machinesFull}</span> machines running at <span class="highlight">100%</span>.<br>
+            <em>No final underclocked machine is needed!</em>`;
+        } else {
+            const clockSpeedRemainder = (remainder / defaultRate) * 100;
+            manifoldHtml = `Build <span class="highlight">${machinesFull}</span> machines running at <span class="highlight">100%</span>.<br>
+            Build <span class="highlight">1</span> final machine set to <span class="highlight">${clockSpeedRemainder.toFixed(4)}%</span>.<br>
+            <em>(The final machine will consume ${remainder.toFixed(2)} / min)</em>`;
+        }
+
+        manifoldResultEl.innerHTML = manifoldHtml;
+    }
+
+    // Tell the browser to run the calculate function whenever you type a number
+    totalInputEl.addEventListener('input', calculate);
+    defaultRateEl.addEventListener('input', calculate);
+
+    // Run the calculation once immediately so it works the second you open the page
+    calculate();
+</script>
+
+</body>
+</html>
